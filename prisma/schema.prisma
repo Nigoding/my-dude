@@ -1,0 +1,110 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum MessageRole {
+  user
+  assistant
+  system
+  tool
+}
+
+enum RunStatus {
+  queued
+  running
+  completed
+  failed
+  cancelled
+}
+
+enum ToolCallStatus {
+  pending
+  running
+  completed
+  failed
+  rejected
+}
+
+model User {
+  id            String         @id @default(cuid())
+  email         String         @unique
+  name          String?
+  conversations Conversation[]
+  createdAt     DateTime       @default(now())
+}
+
+model Conversation {
+  id        String      @id @default(cuid())
+  userId    String
+  user      User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title     String?
+  messages  Message[]
+  runs      AgentRun[]
+  files     WorkspaceFile[]
+  createdAt DateTime    @default(now())
+  updatedAt DateTime    @updatedAt
+
+  @@index([userId, updatedAt])
+}
+
+model Message {
+  id             String       @id @default(cuid())
+  conversationId String
+  conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  role           MessageRole
+  content        String
+  metadata       Json?
+  createdAt      DateTime     @default(now())
+
+  @@index([conversationId, createdAt])
+}
+
+model AgentRun {
+  id             String     @id @default(cuid())
+  conversationId String
+  conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  status         RunStatus  @default(queued)
+  model          String     @default("craft-agent")
+  agentMode      String     @default("craft-agent-pi")
+  error          String?
+  toolCalls      ToolCall[]
+  startedAt      DateTime?
+  completedAt    DateTime?
+  createdAt      DateTime   @default(now())
+
+  @@index([conversationId, createdAt])
+}
+
+model ToolCall {
+  id          String         @id @default(cuid())
+  runId       String
+  run         AgentRun       @relation(fields: [runId], references: [id], onDelete: Cascade)
+  toolName    String
+  input       Json
+  output      Json?
+  status      ToolCallStatus @default(pending)
+  error       String?
+  startedAt   DateTime?
+  completedAt DateTime?
+  createdAt   DateTime       @default(now())
+
+  @@index([runId, createdAt])
+}
+
+model WorkspaceFile {
+  id             String       @id @default(cuid())
+  userId         String
+  conversationId String
+  conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  filename       String
+  path           String
+  mimeType       String?
+  createdAt      DateTime     @default(now())
+
+  @@index([conversationId, createdAt])
+}
